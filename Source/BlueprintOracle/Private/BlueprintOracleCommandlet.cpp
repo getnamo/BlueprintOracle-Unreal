@@ -31,6 +31,8 @@
 #include "K2Node_CustomEvent.h"
 #include "K2Node_ExecutionSequence.h"
 #include "K2Node_InputKey.h"
+#include "K2Node_InputAction.h"
+#include "K2Node_InputAxisEvent.h"
 #include "K2Node_Self.h"
 #include "K2Node_SwitchString.h"
 #include "K2Node_VariableSet.h"
@@ -1567,6 +1569,28 @@ bool UBlueprintOracleCommandlet::ApplyMigrationOp(UBlueprint* Blueprint, const T
 					FGraphNodeCreator<UK2Node_InputKey> C(*Graph);
 					UK2Node_InputKey* Node = C.CreateNode();
 					Node->InputKey = FKey(FName(*NObj->GetStringField(TEXT("key"))));
+					Node->NodePosX = 0; Node->NodePosY = PosY;
+					C.Finalize();
+					Created = Node;
+				}
+				else if (Kind == TEXT("inputAction"))
+				{
+					// An action mapping event (Project Settings > Input): {"kind":"inputAction","action":"Jump"}.
+					// Outputs: "Pressed", "Released", "Key".
+					FGraphNodeCreator<UK2Node_InputAction> C(*Graph);
+					UK2Node_InputAction* Node = C.CreateNode();
+					Node->InputActionName = FName(*NObj->GetStringField(TEXT("action")));
+					Node->NodePosX = 0; Node->NodePosY = PosY;
+					C.Finalize();
+					Created = Node;
+				}
+				else if (Kind == TEXT("inputAxis"))
+				{
+					// An axis mapping event, fired every frame: {"kind":"inputAxis","axis":"MoveForward"}.
+					// Outputs: "then", "AxisValue".
+					FGraphNodeCreator<UK2Node_InputAxisEvent> C(*Graph);
+					UK2Node_InputAxisEvent* Node = C.CreateNode();
+					Node->Initialize(FName(*NObj->GetStringField(TEXT("axis"))));
 					Node->NodePosX = 0; Node->NodePosY = PosY;
 					C.Finalize();
 					Created = Node;

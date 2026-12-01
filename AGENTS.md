@@ -300,6 +300,8 @@ and strips the rest; append mode keeps the whole body and adds to it.
 | `componentEvent` | `component`, `delegate` | a component's multicast delegate as an event (On … (Component)). Outputs: `then` + the delegate's params by name. Needs the component to be a member (`compile` after `addComponent`). |
 | `customEvent` | `name` | a custom event: callable by name, e.g. from `K2_SetTimer`'s `FunctionName`. Out: `then`. |
 | `inputKey` | `key` (an `EKeys` name: `N`, `SpaceBar`, `LeftMouseButton`, …) | a key event; outputs `Pressed`, `Released`, `Key`. The actor needs input (e.g. `setDefaults` `AutoReceiveInput`). |
+| `inputAction` | `action` (an action mapping name) | an action mapping event (legacy input); outputs `Pressed`, `Released`, `Key`. Needed for keys that aren't Blueprint-bindable, such as the XR controller keys (`OculusTouch_*`, `ValveIndex_*`), which only work through mappings. |
+| `inputAxis` | `axis` (an axis mapping name) | an axis mapping event, fired every frame; outputs `then`, `AxisValue`. |
 | `switchString` | `cases[]` | Switch on String: `execute` + `Selection` in; one exec out per case, named as the case, plus `Default`. |
 | `sequence` | `outputs?` (default 2) | execution sequence: `execute` in, `then_0`…`then_N-1` out. |
 | `self` | — | a Self node (out pin `self`). |

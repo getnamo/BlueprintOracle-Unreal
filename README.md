@@ -93,7 +93,7 @@ UnrealEditor-Cmd.exe <Project>.uproject -run=BlueprintOracle -migrate -spec="<pa
 - **Editing:** `reparent`, `removeGraph`, `removeVar`, `replaceVarRefs`, `redirectCall`, `setCallPinDefault`, `addVar`, `removeNode`, `retargetVarRef`, `connectPins`, `breakLinks`, `retypeParam`, `spliceCall` (drive a pin from a new call).
 - **Components and defaults:** `addComponent`, `setComponentProperties`, `setDefaults` (class defaults), and `compile` (mid-spec).
 - **`buildBody`:** authors or extends a function body *or the EventGraph* from a node+link spec, with a replace or `append` mode.
-  - Kinds: `callFunction`, `breakStruct`, `makeStruct`, `callDelegate`, `cast`, `branch`, `variableGet` / `variableSet`, `event`, `componentEvent`, `customEvent`, `inputKey`, `switchString`, `sequence`, `self` and `comment`.
+  - Kinds: `callFunction`, `breakStruct`, `makeStruct`, `callDelegate`, `cast`, `branch`, `variableGet` / `variableSet`, `event`, `componentEvent`, `customEvent`, `inputKey`, `inputAction`, `inputAxis`, `switchString`, `sequence`, `self` and `comment`.
   - Each node can set its `pos`; pin defaults can be text and assets.
 
 **Creating content:** an asset entry with `"create"` makes it instead of loading it, so a spec can generate whole example content (see TensorFlow-Unreal's `Tools/Examples`):

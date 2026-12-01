@@ -51,7 +51,10 @@ For each `<Asset>` you get four UTF-8 files. Use them in this priority:
   ],
   "components": [
     { "variableName": "Mesh", "componentClass": "/Script/Engine.StaticMeshComponent",
-      "parentAttachment": "" }
+      "parentAttachment": "", "properties": { "RelativeLocation": "(X=0,Y=0,Z=50)" } }
+  ],
+  "inheritedOverrides": [                          // parent-Blueprint components this one changes
+    { "variableName": "Movement", "componentClass": "...", "properties": { "MaxSpeed": "900" } }
   ],
   "graphs": [ { "name": "...", "nodes": [ ... ] } ]
 }
@@ -70,7 +73,11 @@ Map these directly:
   - `subCategoryObject` is the fully-qualified type for struct/object/enum pins.
   - A `mcdelegate` variable → `DECLARE_DYNAMIC_MULTICAST_DELEGATE` + `UPROPERTY(BlueprintAssignable)`.
 - **`components[]`** → `CreateDefaultSubobject<...>(TEXT("<variableName>"))` in the constructor;
-  `parentAttachment` tells you what to `SetupAttachment` to (empty = root).
+  `parentAttachment` tells you what to `SetupAttachment` to (empty = root). `properties` holds the
+  settings the template changes from its class defaults (Unreal's text form), which become the
+  constructor's assignments.
+- **`inheritedOverrides[]`** → components declared in a parent Blueprint whose settings this one
+  changes; `properties` is the difference from the parent's template.
 
 ---
 

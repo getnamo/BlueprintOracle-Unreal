@@ -8,6 +8,7 @@
 #include "Engine/UserDefinedEnum.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/SCS_Node.h"
+#include "Engine/InheritableComponentHandler.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraph/EdGraphNode.h"
 #include "EdGraph/EdGraphPin.h"
@@ -535,7 +536,30 @@ void UBlueprintOracleCommandlet::WriteGraphs(UBlueprint* Blueprint, const FStrin
 	}
 	Root->SetArrayField(TEXT("variables"), Variables);
 
-	// Components from the construction script.
+	// Components from the construction script, with the settings each template changes from what it derives from
+	// (its class defaults, or for an inherited component the parent Blueprint's template).
+	auto ChangedProperties = [](const UObject* Template) -> TSharedRef<FJsonObject>
+	{
+		TSharedRef<FJsonObject> Props = MakeShared<FJsonObject>();
+		const UObject* Archetype = Template ? Template->GetArchetype() : nullptr;
+		if (!Template || !Archetype || !Template->GetClass()->IsChildOf(Archetype->GetClass()))
+		{
+			return Props;
+		}
+		for (TFieldIterator<FProperty> It(Template->GetClass()); It; ++It)
+		{
+			const FProperty* Prop = *It;
+			if (Prop->HasAnyPropertyFlags(CPF_Transient | CPF_DuplicateTransient | CPF_Deprecated) || Prop->Identical_InContainer(Template, Archetype))
+			{
+				continue;
+			}
+			FString Value;
+			Prop->ExportText_InContainer(0, Value, Template, Archetype, const_cast<UObject*>(Template), PPF_None);
+			Props->SetStringField(Prop->GetName(), Value.Len() > 2000 ? Value.Left(2000) + TEXT("...") : Value);
+		}
+		return Props;
+	};
+
 	TArray<TSharedPtr<FJsonValue>> Components;
 	if (Blueprint->SimpleConstructionScript)
 	{
@@ -548,11 +572,35 @@ void UBlueprintOracleCommandlet::WriteGraphs(UBlueprint* Blueprint, const FStrin
 			TSharedRef<FJsonObject> C = MakeShared<FJsonObject>();
 			C->SetStringField(TEXT("variableName"), Node->GetVariableName().ToString());
 			C->SetStringField(TEXT("componentClass"), Node->ComponentClass ? Node->ComponentClass->GetPathName() : TEXT(""));
-			C->SetStringField(TEXT("parentAttachment"), Node->ParentComponentOrVariableName.ToString());
+			// The parent in this Blueprint's tree, else the inherited/native component it attaches to.
+			const USCS_Node* ParentNode = Blueprint->SimpleConstructionScript->FindParentNode(Node);
+			C->SetStringField(TEXT("parentAttachment"), ParentNode ? ParentNode->GetVariableName().ToString() : Node->ParentComponentOrVariableName.ToString());
+			C->SetObjectField(TEXT("properties"), ChangedProperties(Node->ComponentTemplate));
 			Components.Add(MakeShared<FJsonValueObject>(C));
 		}
 	}
 	Root->SetArrayField(TEXT("components"), Components);
+
+	// Components inherited from a parent Blueprint whose settings this one overrides.
+	TArray<TSharedPtr<FJsonValue>> Overrides;
+	if (const UInheritableComponentHandler* Inheritable = Blueprint->GetInheritableComponentHandler(false))
+	{
+		TArray<UActorComponent*> Templates;
+		Inheritable->GetAllTemplates(Templates);
+		for (UActorComponent* Template : Templates)
+		{
+			if (!Template)
+			{
+				continue;
+			}
+			TSharedRef<FJsonObject> C = MakeShared<FJsonObject>();
+			C->SetStringField(TEXT("variableName"), Inheritable->FindKey(Template).GetSCSVariableName().ToString());
+			C->SetStringField(TEXT("componentClass"), Template->GetClass()->GetPathName());
+			C->SetObjectField(TEXT("properties"), ChangedProperties(Template));
+			Overrides.Add(MakeShared<FJsonValueObject>(C));
+		}
+	}
+	Root->SetArrayField(TEXT("inheritedOverrides"), Overrides);
 
 	// Per-graph node + pin walk, and accumulate ExportNodesToText.
 	FString NodesText;

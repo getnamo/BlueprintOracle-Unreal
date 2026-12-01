@@ -302,6 +302,7 @@ and strips the rest; append mode keeps the whole body and adds to it.
 | `inputKey` | `key` (an `EKeys` name: `N`, `SpaceBar`, `LeftMouseButton`, …) | a key event; outputs `Pressed`, `Released`, `Key`. The actor needs input (e.g. `setDefaults` `AutoReceiveInput`). |
 | `inputAction` | `action` (an action mapping name) | an action mapping event (legacy input); outputs `Pressed`, `Released`, `Key`. Needed for keys that aren't Blueprint-bindable, such as the XR controller keys (`OculusTouch_*`, `ValveIndex_*`), which only work through mappings. |
 | `inputAxis` | `axis` (an axis mapping name) | an axis mapping event, fired every frame; outputs `then`, `AxisValue`. |
+| `node` | `class` (a graph node class path), `properties?` | any other node type, its properties set (as in §Property values) before its pins are made. E.g. an Enhanced Input event: `{"kind":"node","class":"/Script/InputBlueprintNodes.K2Node_EnhancedInputAction","properties":{"InputAction":"/Game/Input/IA_Jump.IA_Jump"}}`, outputs `Started`, `Ongoing`, `Triggered`, `Completed`, `Canceled`, `ActionValue`. |
 | `switchString` | `cases[]` | Switch on String: `execute` + `Selection` in; one exec out per case, named as the case, plus `Default`. |
 | `sequence` | `outputs?` (default 2) | execution sequence: `execute` in, `then_0`…`then_N-1` out. |
 | `self` | — | a Self node (out pin `self`). |
@@ -358,6 +359,7 @@ assets come first; they're in memory for the later entries even in a dry run.
 | `blueprint` | `parent` (class path) | a Blueprint; the entry's `ops` then run against it and it's compile-gated as usual |
 | `renderTarget` | `properties` | a `TextureRenderTarget2D` (default 256×256 RGBA8, black) |
 | `level` | `worldSettings?`, `actors[]` | a map (`.umap`): each actor has `class`, `label?`, `location?`, `rotation?`, `scale?` and `properties?` (dotted paths reach components, e.g. `"LightComponent.Intensity"`) |
+| `asset` | `class`, `properties?` | any other asset class, e.g. an Enhanced Input action (`/Script/EnhancedInput.InputAction`, `{"ValueType": "Axis1D"}`) or mapping context (`/Script/EnhancedInput.InputMappingContext`, `{"DefaultKeyMappings": "(Mappings=((Action=/Game/Input/IA_Jump.IA_Jump,Key=SpaceBar)))"}`). Order the entries so the actions come before the context. |
 
 **Property values** (`properties` everywhere): Unreal's text form, the same as copy/paste in the details
 panel: `(X=1,Y=2,Z=3)`, `INVTEXT("text")`, an enum name (`Movable`, `Player0`), an asset path, or an array

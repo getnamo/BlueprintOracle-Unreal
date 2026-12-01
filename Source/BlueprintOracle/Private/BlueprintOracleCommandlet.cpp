@@ -40,6 +40,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Components/ActorComponent.h"
 #include "GameFramework/WorldSettings.h"
 
 // Write-side (programmatic blueprint editing) APIs.
@@ -1049,7 +1050,29 @@ namespace
 			UE_LOG(LogBlueprintOracle, Display, TEXT("  created level %s with %d actor(s)"), *Name.ToString(), Spawned);
 			return World;
 		}
-		UE_LOG(LogBlueprintOracle, Error, TEXT("  create: unknown type '%s' (blueprint, renderTarget, level)"), *Type);
+		if (Type == TEXT("asset"))
+		{
+			// Any other asset class, set up from its properties, e.g. Enhanced Input actions and mapping contexts:
+			// {"type": "asset", "class": "/Script/EnhancedInput.InputAction", "properties": {"ValueType": "Axis1D"}}
+			const FString ClassPath = Spec->GetStringField(TEXT("class"));
+			UClass* Cls = ResolveClass(ClassPath);
+			if (!Cls || Cls->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated) || Cls->IsChildOf(AActor::StaticClass())
+				|| Cls->IsChildOf(UActorComponent::StaticClass()) || Cls->IsChildOf(UBlueprint::StaticClass()) || Cls->IsChildOf(UWorld::StaticClass()))
+			{
+				UE_LOG(LogBlueprintOracle, Error, TEXT("  create: '%s' is not a class an asset can be made of"), *ClassPath);
+				return nullptr;
+			}
+			UPackage* Package = FreshPackage(PackageName, Name);
+			UObject* Asset = NewObject<UObject>(Package, Cls, Name, RF_Public | RF_Standalone | RF_Transactional);
+			if (Spec->TryGetObjectField(TEXT("properties"), Props) && !SetPropertiesFromJson(Asset, *Props))
+			{
+				return nullptr;
+			}
+			FAssetRegistryModule::AssetCreated(Asset);
+			UE_LOG(LogBlueprintOracle, Display, TEXT("  created %s %s"), *Cls->GetName(), *Name.ToString());
+			return Asset;
+		}
+		UE_LOG(LogBlueprintOracle, Error, TEXT("  create: unknown type '%s' (blueprint, renderTarget, level, asset)"), *Type);
 		return nullptr;
 	}
 
@@ -1677,6 +1700,34 @@ bool UBlueprintOracleCommandlet::ApplyMigrationOp(UBlueprint* Blueprint, const T
 					}
 					Node->NodePosX = 600; Node->NodePosY = PosY;
 					C.Finalize();
+					Created = Node;
+				}
+				else if (Kind == TEXT("node"))
+				{
+					// Any graph node class, its properties set before its pins are made. For node types without a kind of
+					// their own, e.g. an Enhanced Input event: {"kind":"node","class":"/Script/InputBlueprintNodes.K2Node_EnhancedInputAction",
+					// "properties":{"InputAction":"/Game/Input/IA_Jump.IA_Jump"}}. Outputs: whatever pins the node makes.
+					const FString ClassPath = NObj->GetStringField(TEXT("class"));
+					UClass* NodeClass = ResolveClass(ClassPath);
+					if (!NodeClass || !NodeClass->IsChildOf(UEdGraphNode::StaticClass()) || NodeClass->HasAnyClassFlags(CLASS_Abstract))
+					{
+						UE_LOG(LogBlueprintOracle, Error, TEXT("    buildBody: '%s' is not a graph node class"), *ClassPath);
+						return false;
+					}
+					UEdGraphNode* Node = NewObject<UEdGraphNode>(Graph, NodeClass, NAME_None, RF_Transactional);
+					Graph->AddNode(Node, /*bFromUI*/ false, /*bSelectNewNode*/ false);
+					const TSharedPtr<FJsonObject>* NodeProps = nullptr;
+					if (NObj->TryGetObjectField(TEXT("properties"), NodeProps) && !SetPropertiesFromJson(Node, *NodeProps))
+					{
+						return false;
+					}
+					Node->CreateNewGuid();
+					Node->PostPlacedNewNode();
+					if (Node->Pins.Num() == 0)
+					{
+						Node->AllocateDefaultPins();
+					}
+					Node->NodePosX = 0; Node->NodePosY = PosY;
 					Created = Node;
 				}
 				else

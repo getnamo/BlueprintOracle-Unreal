@@ -148,7 +148,7 @@ migrations, Blueprints with broken nodes, engines before 5.9, and as an independ
 
 | Gap in the MCP server (5.9.0) | BlueprintOracle |
 |---|---|
-| **Blueprints with broken nodes can't be read as text.** `BlueprintDslToolset.Read` refuses the whole asset with `unresolved-node-type`: 2 of 32 Blueprints here, one calling a function whose struct is gone, one with an event of a deleted component. This is the normal state halfway through an engine upgrade or a C++ migration. | Dumps them, broken nodes and their pins included. |
+| **Blueprints with broken nodes can't be read as text.** `BlueprintDslToolset.Read` refuses the whole asset with `unresolved-node-type`: 2 of 32 Blueprints here, one calling functions the engine has removed, one with an event of a deleted component. This is the normal state halfway through an engine upgrade or a C++ migration. | Dumps them, broken nodes and their pins included. |
 | **No bytecode.** None of its toolsets disassemble compiled functions. | `<Asset>.disasm.txt` |
 | **The text isn't the whole Blueprint.** It has the graphs. Components, member variables and class defaults take more calls to other toolsets. | All in one `graph.json`, with node GUIDs and positions. |
 | **Saving isn't tied to compiling.** `AssetToolset.SaveAsset` has no compile check; calling `CompileBlueprint` first is up to you. | `-migrate` only saves an asset that compiled with 0 errors. |

@@ -40,8 +40,9 @@ Arguments:
 
 At least one of `-dir` / `-asset` is required.
 
-Performance: editor cold-start dominates (~1–2 min once); each Blueprint then extracts in roughly
-0.3–1 s, so batch as many as possible into a single invocation.
+Performance: editor startup dominates (about 15 s with warm caches, ~1–2 min cold); each Blueprint then extracts in
+well under 1 s, so batch as many as possible into a single invocation. UE 5.9 also has an MCP server that reads
+Blueprints in an open editor: see [which to use when](#ue-59-blueprintoracle-or-epics-mcp-server).
 
 It also dumps **UserDefinedStruct** and **UserDefinedEnum** assets (`<Asset>.struct.json` /
 `<Asset>.enum.json`) — field names + C++ types for structs, and authored name + display name +
@@ -133,6 +134,69 @@ wired call from `Abs` to `Sqrt` and confirming the input wire survives.
 - Run on a branch; commit per asset/op batch (edits mutate real `.uasset`s).
 - **Compile-gate every asset** — never `SavePackages` a blueprint that failed `CompileBlueprint`.
 - Use only the non-UI APIs above (avoid the `Open*Menu` variants) so it runs headless.
+
+## UE 5.9: BlueprintOracle or Epic's MCP server?
+
+Unreal Engine 5.9 ships an MCP server (the experimental `ModelContextProtocol` plugin with the `BlueprintToolsets`
+toolsets) that reads and edits Blueprints as text in a running editor. (5.8 has the plugin too, off by default and without
+the text toolset; 5.7 has neither.) The two overlap, so here is when to use which.
+
+**In short:** on 5.9, use the MCP server for interactive work in an open editor. Use BlueprintOracle for batches,
+migrations, Blueprints with broken nodes, engines before 5.9, and as an independent check of an edit.
+
+### Where BlueprintOracle fills a gap
+
+| Gap in the MCP server (5.9.0) | BlueprintOracle |
+|---|---|
+| **Blueprints with broken nodes can't be read as text.** `BlueprintDslToolset.Read` refuses the whole asset with `unresolved-node-type`: 2 of 32 Blueprints here, one calling a function whose struct is gone, one with an event of a deleted component. This is the normal state halfway through an engine upgrade or a C++ migration. | Dumps them, broken nodes and their pins included. |
+| **No bytecode.** None of its toolsets disassemble compiled functions. | `<Asset>.disasm.txt` |
+| **The text isn't the whole Blueprint.** It has the graphs. Components, member variables and class defaults take more calls to other toolsets. | All in one `graph.json`, with node GUIDs and positions. |
+| **Saving isn't tied to compiling.** `AssetToolset.SaveAsset` has no compile check; calling `CompileBlueprint` first is up to you. | `-migrate` only saves an asset that compiled with 0 errors. |
+| **No dry run over many assets.** Edits stay in memory until saved, and `ReloadAsset` drops them, one asset at a time. | `-migrate` is a dry run unless you add `-commit`, over the whole spec. |
+| **Nothing to review or rerun.** Edits are a series of live calls. | The spec is a JSON file to commit, diff and run again. |
+| **Writing to a graph people arranged by hand.** `BlueprintDslToolset.Write` lays out the whole target graph again and dropped its 3 comment boxes without a warning. (`Edit` is fine, see below.) | `buildBody` with `append` changed none of the 508 existing nodes. |
+| **The text tools are 5.9 only**, and need an editor to stay running. | Works on earlier versions, as a commandlet that exits with a result code. |
+
+### Where the MCP server is better
+
+- **An editor that is already open.** It sees and changes the live, unsaved state. BlueprintOracle only sees what is saved
+  to disk: save first, and close the editor before `-commit`.
+- **Reading logic.** Its text is 40 to 50 times smaller than `graph.json` and reads like code, which matters when a model
+  has to take it in.
+- **Small edits**, in about a second.
+- **Checking the result.** It can play in editor, press Enhanced Input actions and keys, and capture images.
+  BlueprintOracle has none of that.
+- **Anim Blueprints and other assets.** It has toolsets for AnimGraphs and state machines, Control Rig, Niagara, PCG, UMG,
+  materials and more.
+
+### Timings
+
+UE 5.9.0 on one Windows desktop with warm caches. The test Blueprint is a character with 26 graphs and about 490 nodes.
+Expect other numbers elsewhere; the proportions are the point.
+
+| | BlueprintOracle | MCP server |
+|---|---|---|
+| Ready to work | about 15 s of startup in every run | 30 s from launching an editor, nothing if one is open (about 5 min for the first launch on a new engine version, compiling shaders) |
+| Read the test Blueprint | 16 s, of which 1 s is the work | 2 s the first time |
+| Read a folder of 32 Blueprints | 19 s, all 32 | 7 s for 28. Two more were refused for broken nodes, and two calls bounced because the editor was still busy starting |
+| Size of the test Blueprint | 1.1 MB `graph.json` | 26 KB of text, graphs only |
+| Add a component and an event, compile, save | 17 s, of which 1 s is the work (6 nodes) | about 2 s (18 nodes) |
+
+So one edit in an open editor is much faster over MCP. Without an editor running, BlueprintOracle finishes before the MCP
+server would be ready, and each further asset costs it well under a second.
+
+### Using the MCP server safely
+
+- Start it with `-ModelContextProtocolStartServer -ModelContextProtocolPort=8000` or *Editor Preferences > Model Context
+  Protocol > Auto Start Server*. It listens on `http://localhost:8000/mcp`. Its toolsets include unsandboxed Python and
+  shell commands, so don't expose the port.
+- Change existing graphs with `Edit`: it kept every node in place and only rebuilt the comment box around the change. For new
+  logic, add a page with `AddEventGraph` and `Write` with that page as the `scope`.
+- Compare all nodes (`FindNodes` + `GetNodeInfos`) before and after a `Write`. Nothing is on disk until `SaveAsset`.
+- `SaveAsset` does nothing, silently, if the asset isn't marked as changed. Some Python calls don't mark it
+  (`InputMappingContext.map_key`); save those with `EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)`.
+- "Not run: the Unreal Editor is running a slow task" means try again, not that the call failed.
+- A good last step after MCP edits: dump the saved asset with BlueprintOracle and check it against what you meant to change.
 
 ## Install
 

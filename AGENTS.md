@@ -9,6 +9,11 @@ each Blueprint with Unreal itself, so the graph it gives you is correct and
 version-accurate. Do not try to parse `.uasset` bytes yourself — run the oracle and
 read its output.
 
+**On UE 5.9 or later, choose the tool first.** Epic's built-in MCP server is faster for reading and small edits in an
+editor that is already open. This plugin is the better choice for batches, migrations, Blueprints with broken nodes (the
+MCP server can't read those as text), bytecode, and for checking an edit independently. Gaps, timings and traps are in the README:
+[BlueprintOracle or Epic's MCP server?](README.md#ue-59-blueprintoracle-or-epics-mcp-server).
+
 ---
 
 ## Step 0 — Build & run the oracle
@@ -24,7 +29,7 @@ UnrealEditor-Cmd.exe <YourProject>.uproject -run=BlueprintOracle \
 
 - `-dir=/MountPoint` — every Blueprint under a content path (recursive, registry-filtered).
 - `-asset=/Game/Foo/BP_A,/Game/Bar/BP_B` — specific blueprints (package paths, comma-separated).
-- Editor cold-start is ~1–2 min; each Blueprint then takes ~0.3–1 s. **Batch many per run.**
+- Startup takes about 15 s with warm caches (~1–2 min cold); each Blueprint then takes well under 1 s. **Batch many per run.**
 
 For each `<Asset>` you get four UTF-8 files. Use them in this priority:
 
